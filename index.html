@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Schwung</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, klar, für einen Blick im Augenwinkel bei 130 km/h
+   IDEA: Autobahn-Wegweiser + Cockpit-Anzeige
+   PICTURE: großes Farbfeld mit dem Kommando, darunter das Höhenprofil der nächsten Kilometer
+   COLOUR/TYPE: Nachtblau, Schilder-Grün/-Blau/-Orange; Barlow (verwandt mit DIN-Schilderschrift)
+   LAYOUT: eine Spalte, Kommando oben, alles mit großen Tastflächen */
+:root{color-scheme:dark;--bg:#0d1117;--panel:#161c25;--line:#273141;--ink:#eef2f7;--mute:#93a1b5;
+--gas:#1f9d55;--halten:#2667c9;--rollen:#e08a1e;--brems:#d23c3c;--flat:#3a4556}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2,.big{font-family:"Barlow Semi Condensed",Barlow,sans-serif}
+button,input,select{font:inherit;font-size:17px;color:var(--ink)}
+button{min-height:52px;border:0;border-radius:12px;padding:0 18px;background:var(--line);font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #7fb2ff;outline-offset:2px}
+button.prim{background:var(--gas);color:#fff}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#setup{max-width:560px;margin:0 auto;padding:22px 18px 40px}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.brand svg{width:56px;height:56px;flex:none}
+.brand h1{font-size:40px;line-height:1.05;margin:0;font-weight:800}
+.lead{color:var(--mute);margin:4px 0 22px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input,select{width:100%;min-height:52px;border-radius:12px;border:1px solid var(--line);background:var(--panel);padding:0 14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.btns{display:grid;gap:10px;margin-top:22px}
+#status{min-height:24px;margin-top:14px;color:var(--mute)}
+#status.err{color:#ff8a8a}
+.tips{margin-top:26px;border-top:1px solid var(--line);padding-top:14px;color:var(--mute);font-size:15px}
+.tips b{color:var(--ink)}
+.tips ul{padding-left:20px;margin:6px 0}
+</style>
+<section id="setup">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1f9d55"/><path d="M6 46 C18 46 22 22 32 22 S46 46 58 46" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="32" cy="22" r="5" fill="#ffd34d"/></svg>
+    <div><h1>Schwung</h1></div>
+  </div>
+  <p class="lead">Sagt dir auf der Autobahn rechtzeitig, wann du Schwung holen, das Pedal halten oder rollen lassen sollst. So kommst du zügig an und brauchst weniger Sprit.</p>
+
+  <form id="f">
+    <label for="ziel">Wohin?</label>
+    <input id="ziel" autocomplete="off" placeholder="z. B. Nürnberg Hauptbahnhof" required>
+    <label for="start">Start <span style="font-weight:400;color:var(--mute)">(leer = dein Standort)</span></label>
+    <input id="start" autocomplete="off" placeholder="Aktueller Standort">
+    <div class="row">
+      <div><label for="tempo">Wunschtempo</label>
+        <select id="tempo"><option>100</option><option>110</option><option selected>120</option><option>130</option><option>140</option><option>150</option></select></div>
+      <div><label for="tol">Spielraum</label>
+        <select id="tol"><option value="5">± 5 km/h</option><option value="10" selected>± 10 km/h</option><option value="15">± 15 km/h</option></select></div>
+    </div>
+    <div class="btns">
+      <button class="prim" id="go" type="submit">Route laden und losfahren</button>
+      <button type="button" id="sim">Testfahrt am Sofa (Simulation)</button>
+      <button type="button" id="last" class="hide">Letzte Route nochmal fahren</button>
+    </div>
+  </form>
+  <div id="status" role="status"></div>
+
+  <div class="tips">
+    <b>So fährst du damit</b>
+    <ul>
+      <li>Handy in die Halterung, App offen lassen. Der Bildschirm bleibt an.</li>
+      <li>Die Ansagen laufen über Bluetooth oder Android Auto aus den Autolautsprechern.</li>
+      <li>Rollen heißt: Fuß vom Gas, <b>Gang drin lassen</b>. Dann spritzt der Motor keinen Sprit ein.</li>
+      <li>Tempolimits, Verkehr und Abstand gehen immer vor. Die App kennt keine Schilder.</li>
+    </ul>
+    <span>Höhendaten: Copernicus über Open-Meteo · Route: OpenStreetMap / OSRM</span>
+  </div>
+</section>
+
+<style>
+#drive{min-height:100dvh;display:flex;flex-direction:column}
+#cmd{flex:none;padding:22px 20px 20px;background:var(--flat);transition:background .4s}
+#cmd .big{font-size:clamp(44px,13vw,76px);font-weight:800;line-height:1;margin:0}
+#cmd p{font-size:20px;line-height:1.35;margin:10px 0 0;max-width:34ch}
+#cmd.GAS{background:var(--gas)}#cmd.HALTEN{background:var(--halten)}#cmd.ROLLEN{background:var(--rollen)}#cmd.BREMSEN{background:var(--brems)}#cmd.OFF{background:#4a3a5c}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.stats div{padding:12px 14px;border-right:1px solid var(--line)}
+.stats div:last-child{border:0}
+.stats small{display:block;color:var(--mute);font-size:13px}
+.stats b{font:700 clamp(20px,6.4vw,28px)/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.fig{position:relative;flex:1;min-height:200px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.bar{display:flex;gap:10px;padding:12px;flex-wrap:wrap}
+.bar button{flex:1 1 30%}
+#simbar{color:var(--mute);font-size:14px;padding:0 14px 6px}
+</style>
+<section id="drive" class="hide">
+  <div id="cmd"><h2 class="big" id="cTitle">Bereit</h2><p id="cText">Warte auf GPS …</p></div>
+  <div class="stats">
+    <div><small>Tempo</small><b id="sV">–</b></div>
+    <div><small>Steigung</small><b id="sG">–</b></div>
+    <div><small id="sNl">Als Nächstes</small><b id="sN">–</b></div>
+  </div>
+  <div class="fig"><canvas id="cv" aria-label="Höhenprofil der nächsten Kilometer"></canvas></div>
+  <div id="simbar" class="hide">Simulation · fährt die Route mit Wunschtempo ab</div>
+  <div class="bar">
+    <button id="bTon">Ton: an</button>
+    <button id="bFast" class="hide">Schneller ×1</button>
+    <button id="bRe" class="hide">Neu berechnen</button>
+    <button id="bStop">Beenden</button>
+  </div>
+</section>
+
+<script src="engine.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const STEP = 50, COARSE = 200;
+const st = { P:null, cfg:null, sim:false, simX:1, s:0, idx:null, v:0, watch:null, timer:null, ton:true, lastKey:'', said:{}, off:0, wake:null, last:null, dest:null };
+
+const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } },
+                set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} } };
+
+const status = (t, err) => { $('status').textContent = t; $('status').className = err ? 'err' : ''; };
+
+const prefs = store.get('schwung-prefs');
+if (prefs) { $('tempo').value = prefs.tempo; $('tol').value = prefs.tol; $('ziel').value = prefs.ziel || ''; }
+const saved = store.get('schwung-route');
+if (saved) { $('last').classList.remove('hide'); $('last').textContent = 'Letzte Route nochmal: ' + saved.name; }
+
+async function getJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function geocode(q) {
+  const j = await getJSON('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&q=' + encodeURIComponent(q));
+  if (!j.length) throw new Error('Ort „' + q + '“ nicht gefunden');
+  return [ +j[0].lat, +j[0].lon ];
+}
+function here() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('Kein GPS im Browser'));
+    navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]),
+      e => no(new Error('Standort nicht freigegeben (' + e.message + ')')), { enableHighAccuracy:true, timeout:15000 });
+  });
+}
+async function elevations(pts) {
+  const out = new Array(pts.length);
+  const chunks = [];
+  for (let i = 0; i < pts.length; i += 100) chunks.push(i);
+  let done = 0;
+  const work = async () => {
+    while (chunks.length) {
+      const i = chunks.shift(), part = pts.slice(i, i + 100);
+      const url = 'https://api.open-meteo.com/v1/elevation?latitude=' + part.map(p => p.lat.toFixed(5)).join(',') + '&longitude=' + part.map(p => p.lon.toFixed(5)).join(',');
+      let j, tries = 0;
+      while (true) {
+        try { j = await getJSON(url); break; }
+        catch (e) { if (++tries > 3) throw new Error('Höhendaten nicht erreichbar'); await new Promise(r => setTimeout(r, 1500 * tries)); }
+      }
+      j.elevation.forEach((e, k) => out[i + k] = e);
+      done += part.length;
+      status('Höhendaten … ' + Math.round(done / pts.length * 100) + ' %');
+    }
+  };
+  await Promise.all([work(), work()]);
+  return out;
+}
+
+async function buildRoute(from, to, name) {
+  status('Route wird berechnet …');
+  const j = await getJSON(`https://router.project-osrm.org/route/v1/driving/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`);
+  if (!j.routes || !j.routes.length) throw new Error('Keine Route gefunden');
+  const coords = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+  const coarse = Engine.resample(coords, COARSE);
+  const elev = await elevations(coarse);
+  const fine = Engine.resample(coords, STEP);
+  const cs = coarse.map(p => p.s);
+  const raw = fine.map(p => Engine.interp(cs, elev, p.s));
+  const clean = Engine.cleanElevation(raw, STEP);
+  const data = { name, dest: to, step: STEP, lat: fine.map(p => +p.lat.toFixed(5)), lon: fine.map(p => +p.lon.toFixed(5)), e: clean.map(v => +v.toFixed(1)), km: (fine[fine.length-1].s/1000).toFixed(0) };
+  store.set('schwung-route', data);
+  return data;
+}
+function profileFrom(d) {
+  const pts = d.lat.map((la, i) => ({ lat: la, lon: d.lon[i], s: i * d.step }));
+  return Engine.makeProfile(pts, d.e, d.step);
+}
+
+// ---------- Sprache ----------
+let voice = null;
+function pickVoice() { const v = speechSynthesis.getVoices(); voice = v.find(x => x.lang === 'de-DE' && /google/i.test(x.name)) || v.find(x => x.lang && x.lang.startsWith('de')) || null; }
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+function say(t) {
+  if (!st.ton || !('speechSynthesis' in window) || !t) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = 'de-DE'; if (voice) u.voice = voice; u.rate = 1.05;
+  speechSynthesis.speak(u);
+}
+
+// ---------- Fahren ----------
+async function wake() { try { st.wake = await navigator.wakeLock.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('drive').classList.contains('hide')) wake(); });
+
+function startDrive(data, sim) {
+  st.P = profileFrom(data); st.dest = data.dest; st.sim = sim; st.s = 0; st.idx = null; st.lastKey = ''; st.said = {}; st.off = 0;
+  st.cfg = { target: +$('tempo').value, tol: +$('tol').value };
+  store.set('schwung-prefs', { tempo: st.cfg.target, tol: st.cfg.tol, ziel: $('ziel').value });
+  $('setup').classList.add('hide'); $('drive').classList.remove('hide');
+  $('simbar').classList.toggle('hide', !sim); $('bFast').classList.toggle('hide', !sim);
+  wake();
+  say(sim ? 'Testfahrt startet.' : 'Los geht\'s. Ich sage dir rechtzeitig Bescheid.');
+  if (sim) {
+    st.v = st.cfg.target / 3.6; let t0 = performance.now();
+    st.timer = setInterval(() => { const t = performance.now(); st.s += st.v * (t - t0) / 1000 * st.simX; t0 = t; tick(); }, 500);
+  } else {
+    st.watch = navigator.geolocation.watchPosition(onPos, e => show({ mode:'OFF', title:'Kein GPS', text:'Standort freigeben und draußen sein. ' + e.message }), { enableHighAccuracy:true, maximumAge:1000, timeout:20000 });
+  }
+  requestAnimationFrame(draw);
+}
+function onPos(p) {
+  const c = p.coords, L = Engine.locate(st.P, c.latitude, c.longitude, st.idx);
+  if (st.last && (c.speed == null || isNaN(c.speed))) {
+    const dt = (p.timestamp - st.last.t) / 1000;
+    if (dt > 0.3) st.v = Engine.dist([st.last.lat, st.last.lon], [c.latitude, c.longitude]) / dt;
+  } else if (c.speed != null) st.v = c.speed;
+  st.last = { lat: c.latitude, lon: c.longitude, t: p.timestamp };
+  if (L.off > 250) { if (++st.off >= 3) { show({ mode:'OFF', title:'Abseits', text:'Du bist nicht auf der geladenen Route. Tippe „Neu berechnen“.' }); $('bRe').classList.remove('hide'); if (st.off === 3) say('Du hast die Route verlassen.'); } return; }
+  st.off = 0; $('bRe').classList.add('hide');
+  st.idx = L.idx; st.s = L.s; tick();
+}
+function tick() {
+  if (!st.P) return;
+  const a = Engine.advise(st.P, st.s, st.v, st.cfg);
+  show(a);
+  $('sV').textContent = Math.round(st.v * 3.6) + ' km/h';
+  $('sG').textContent = (a.gNow >= 0 ? '+' : '−') + Math.abs(a.gNow * 100).toFixed(1).replace('.', ',') + ' %';
+  if (a.next) { $('sNl').textContent = a.next.what; $('sN').textContent = a.next.d >= 1000 ? (a.next.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(a.next.d / 50) * 50 + ' m'; }
+  else { $('sNl').textContent = 'Als Nächstes'; $('sN').textContent = 'flach'; }
+  if (a.key !== st.lastKey) {
+    const now = Date.now(), slot = a.key + '@' + Math.round(st.s / 800);
+    if (a.say && !(st.said[slot] && now - st.said[slot] < 120000)) { say(a.say); st.said[slot] = now; }
+    st.lastKey = a.key;
+  }
+  if (a.mode === 'ZIEL' && st.sim) clearInterval(st.timer);
+}
+function show(a) {
+  $('cmd').className = a.mode;
+  $('cTitle').textContent = a.title; $('cText').textContent = a.text;
+}
+function stop() {
+  clearInterval(st.timer); if (st.watch != null) navigator.geolocation.clearWatch(st.watch);
+  st.watch = null; st.P = null; speechSynthesis.cancel?.();
+  try { st.wake && st.wake.release(); } catch {}
+  $('drive').classList.add('hide'); $('setup').classList.remove('hide'); status('');
+  const s = store.get('schwung-route'); if (s) { $('last').classList.remove('hide'); $('last').textContent = 'Letzte Route nochmal: ' + s.name; }
+}
+
+// ---------- Höhenprofil zeichnen ----------
+const cv = $('cv');
+function draw() {
+  if (!st.P) return;
+  const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
+  const W = r.width, H = r.height, g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const P = st.P, back = 600, ahead = Math.min(6000, P.length - st.s + 1), a = Math.max(0, st.s - back), b = Math.min(P.length, st.s + ahead);
+  if (b - a < 200) { requestAnimationFrame(draw); return; }
+  let lo = Infinity, hi = -Infinity;
+  for (let x = a; x <= b; x += P.step) { const e = Engine.elevAt(P, x); lo = Math.min(lo, e); hi = Math.max(hi, e); }
+  const span = Math.max(60, hi - lo), mid = (hi + lo) / 2; lo = mid - span * 0.6; hi = mid + span * 0.6;
+  const pad = 26, X = x => (x - a) / (b - a) * W, Y = e => pad + (1 - (e - lo) / (hi - lo)) * (H - pad * 2);
+  for (let x = a; x < b; x += P.step) {
+    const e1 = Engine.elevAt(P, x), e2 = Engine.elevAt(P, x + P.step), gr = (e2 - e1) / P.step;
+    g.fillStyle = gr > 0.02 ? '#b5651d' : gr < -0.02 ? '#1e7f6e' : '#2b3646';
+    g.beginPath(); g.moveTo(X(x), H); g.lineTo(X(x), Y(e1)); g.lineTo(X(x + P.step) + 0.6, Y(e2)); g.lineTo(X(x + P.step) + 0.6, H); g.fill();
+  }
+  g.strokeStyle = '#eef2f7'; g.lineWidth = 2.5; g.beginPath();
+  for (let x = a; x <= b; x += P.step) { const px = X(x), py = Y(Engine.elevAt(P, x)); x === a ? g.moveTo(px, py) : g.lineTo(px, py); }
+  g.stroke();
+  g.fillStyle = '#93a1b5'; g.font = '13px Barlow, sans-serif'; g.textAlign = 'center';
+  for (let k = 1; k * 1000 < ahead; k++) { const px = X(st.s + k * 1000); if (px < W - 20) { g.fillRect(px, H - 8, 1, 8); g.fillText(k + ' km', px, H - 12); } }
+  const cx = X(st.s), cy = Y(Engine.elevAt(P, st.s));
+  g.strokeStyle = 'rgba(255,211,77,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
+  g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
+  g.textAlign = 'left'; g.fillStyle = '#93a1b5';
+  g.fillText(Math.round(Engine.elevAt(P, st.s)) + ' m ü. NN', 10, 18);
+  requestAnimationFrame(draw);
+}
+
+// ---------- Bedienung ----------
+async function prepare(sim) {
+  const ziel = $('ziel').value.trim(); if (!ziel) { status('Bitte ein Ziel eingeben.', true); return; }
+  $('go').disabled = $('sim').disabled = true;
+  try {
+    status('Suche Ziel …');
+    const to = await geocode(ziel);
+    const sq = $('start').value.trim();
+    status(sq ? 'Suche Start …' : 'Hole deinen Standort …');
+    const from = sq ? await geocode(sq) : await here();
+    const data = await buildRoute(from, to, ziel);
+    status('Fertig: ' + data.km + ' km');
+    startDrive(data, sim);
+  } catch (e) { status(e.message || 'Fehler', true); }
+  finally { $('go').disabled = $('sim').disabled = false; }
+}
+$('f').addEventListener('submit', e => { e.preventDefault(); say(' '); prepare(false); });
+$('sim').addEventListener('click', () => { say(' '); prepare(true); });
+$('last').addEventListener('click', () => { const s = store.get('schwung-route'); if (s) { say(' '); startDrive(s, false); } });
+$('bStop').addEventListener('click', stop);
+$('bTon').addEventListener('click', () => { st.ton = !st.ton; $('bTon').textContent = 'Ton: ' + (st.ton ? 'an' : 'aus'); if (!st.ton) speechSynthesis.cancel(); });
+$('bFast').addEventListener('click', () => { st.simX = st.simX === 1 ? 4 : st.simX === 4 ? 10 : 1; $('bFast').textContent = 'Schneller ×' + st.simX; });
+$('bRe').addEventListener('click', async () => {
+  if (!st.last || !st.dest) return;
+  show({ mode:'OFF', title:'Rechne …', text:'Neue Route ab deinem Standort.' });
+  try { const d = await buildRoute([st.last.lat, st.last.lon], st.dest, store.get('schwung-route')?.name || 'Ziel'); st.P = profileFrom(d); st.idx = null; st.off = 0; $('bRe').classList.add('hide'); }
+  catch (e) { show({ mode:'OFF', title:'Fehler', text: e.message }); }
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
