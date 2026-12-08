@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700;800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -87,45 +88,66 @@ input,select{width:100%;min-height:52px;border-radius:12px;border:1px solid var(
 </section>
 
 <style>
-#drive{min-height:100dvh;display:flex;flex-direction:column}
-#cmd{flex:none;padding:22px 20px 20px;background:var(--flat);transition:background .4s}
-#cmd .big{font-size:clamp(44px,13vw,76px);font-weight:800;line-height:1;margin:0}
-#cmd p{font-size:20px;line-height:1.35;margin:10px 0 0;max-width:34ch}
+#drive{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+#cmd{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:14px;padding:16px 16px 14px 18px;background:var(--flat);transition:background .4s}
+#cmd .big{font-size:clamp(32px,9.5vw,58px);font-weight:800;line-height:1;margin:0}
+#cText{font-size:18px;line-height:1.28;margin:6px 0 0;font-weight:600}
+#cWhy{font-size:14px;line-height:1.35;margin:6px 0 0;opacity:.9;max-width:52ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #cmd.GAS{background:var(--gas)}#cmd.HALTEN{background:var(--halten)}#cmd.ROLLEN{background:var(--rollen)}#cmd.BREMSEN{background:var(--brems)}#cmd.OFF{background:#4a3a5c}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
-.stats div{padding:12px 14px;border-right:1px solid var(--line)}
+.pedal{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}
+.pedal .tube{flex:1;width:24px;min-height:70px;border-radius:8px;background:rgba(0,0,0,.28);position:relative;overflow:hidden}
+.pedal .fill{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:6px;transition:height .5s}
+.pedal.brake .fill{background:#ffb3b3}
+#mapw{position:relative;flex:1 1 55%;min-height:150px}
+#map{position:absolute;inset:0;background:#0b0f15}
+#mapw .chip{position:absolute;z-index:500;left:10px;top:10px;background:rgba(13,17,23,.86);padding:6px 10px;border-radius:10px;font-size:14px;max-width:calc(100% - 120px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bView{position:absolute;z-index:500;right:10px;top:10px;min-height:40px;padding:0 12px;font-size:14px;background:rgba(13,17,23,.86)}
+.legend{position:absolute;z-index:500;left:10px;bottom:22px;display:flex;gap:6px;font-size:12px}
+.legend span{background:rgba(13,17,23,.86);padding:3px 8px;border-radius:8px;display:flex;align-items:center;gap:5px}
+.legend i{width:14px;height:4px;border-radius:2px;display:inline-block}
+.carI{width:34px;height:34px;display:grid;place-items:center}
+.carI svg{width:30px;height:30px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}
+.leaflet-tooltip.ev{background:#0d1117;color:#eef2f7;border:1px solid #273141;font:600 13px Barlow,sans-serif}
+.prof{position:relative;flex:0 0 22%;min-height:110px;border-top:1px solid var(--line)}
+.prof canvas{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+.stats div{padding:8px 12px;border-right:1px solid var(--line)}
 .stats div:last-child{border:0}
 .stats small{display:block;color:var(--mute);font-size:13px}
-.stats b{font:700 clamp(20px,6.4vw,28px)/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
-.fig{position:relative;flex:1;min-height:200px}
-.fig canvas{position:absolute;inset:0;width:100%;height:100%}
-.bar{display:flex;gap:10px;padding:12px;flex-wrap:wrap}
-.bar button{flex:1 1 30%}
-#simbar{color:var(--mute);font-size:14px;padding:0 14px 6px}
+.stats b{font:700 clamp(18px,5.6vw,24px)/1.1 "Barlow Semi Condensed",sans-serif;white-space:nowrap}
+.bar{display:flex;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+.bar button{flex:1 1 0;min-height:46px;padding:0 8px;font-size:15px}
 </style>
 <section id="drive" class="hide">
-  <div id="cmd"><h2 class="big" id="cTitle">Bereit</h2><p id="cText">Warte auf GPS …</p></div>
+  <div id="cmd">
+    <div><h2 class="big" id="cTitle">Bereit</h2><p id="cText">Warte auf GPS …</p><p id="cWhy"></p></div>
+    <div class="pedal" id="pedal" aria-label="Empfohlenes Gaspedal"><span>Gas</span><div class="tube"><div class="fill" id="pFill" style="height:30%"></div></div></div>
+  </div>
+  <div id="mapw"><div id="map"></div><div class="chip" id="chip"></div><button id="bView" type="button">Übersicht</button>
+    <div class="legend"><span><i style="background:#ff8c2a"></i>bergauf</span><span><i style="background:#6ea8ff"></i>eben</span><span><i style="background:#2fd3a8"></i>bergab</span></div></div>
+  <div class="prof"><canvas id="cv" aria-label="Höhenprofil der nächsten Kilometer"></canvas></div>
   <div class="stats">
-    <div><small>Tempo</small><b id="sV">–</b></div>
+    <div><small id="sVl">Tempo</small><b id="sV">–</b></div>
     <div><small>Steigung</small><b id="sG">–</b></div>
     <div><small id="sNl">Als Nächstes</small><b id="sN">–</b></div>
   </div>
-  <div class="fig"><canvas id="cv" aria-label="Höhenprofil der nächsten Kilometer"></canvas></div>
-  <div id="simbar" class="hide">Simulation · fährt die Route mit Wunschtempo ab</div>
   <div class="bar">
     <button id="bTon">Ton: an</button>
-    <button id="bFast" class="hide">Schneller ×1</button>
+    <button id="bFast" class="hide">Tempo ×1</button>
     <button id="bRe" class="hide">Neu berechnen</button>
     <button id="bStop">Beenden</button>
   </div>
 </section>
 
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="engine.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
 const STEP = 50, COARSE = 200;
+
 const st = { P:null, cfg:null, sim:false, simX:1, s:0, idx:null, v:0, watch:null, timer:null, ton:true, lastKey:'', said:{}, off:0, wake:null, last:null, dest:null };
+window.__schwung = st;
 
 const store = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } },
                 set(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} } };
@@ -213,19 +235,40 @@ function say(t) {
 async function wake() { try { st.wake = await navigator.wakeLock.request('screen'); } catch {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('drive').classList.contains('hide')) wake(); });
 
+const PEDAL = { GAS: 60, KONSTANT: 30, HALTEN: 42, ROLLEN: 0, BREMSEN: 0, OFF: 0, ZIEL: 0 };
+
+// Simulation: ein Fahrer, der den Tipps folgt. Nur grob, damit man sieht, was passiert.
+function simStep(dt) {
+  const P = st.P, g = Engine.gradeOver(P, st.s, 100), a0 = st.adv || { mode: 'KONSTANT' };
+  const T = st.cfg.target / 3.6, tol = st.cfg.tol / 3.6;
+  let acc;
+  switch (a0.mode) {
+    case 'GAS': acc = Math.min(0.7, ((a0.key === 'pre-climb' ? T + tol : T) - st.v) * 0.25) - 9.81 * g * 0.4; break;
+    case 'HALTEN': acc = st.v > T - tol ? -9.81 * g * 0.55 : (T - tol - st.v) * 0.3; break;
+    case 'ROLLEN': acc = -9.81 * g - 0.35; break;
+    case 'BREMSEN': acc = -1.2; break;
+    default: acc = Math.max(-0.4, Math.min(0.5, (T - st.v) * 0.2));
+  }
+  st.v = Math.max(15, Math.min(200 / 3.6, st.v + acc * dt));
+  st.s += st.v * dt;
+}
+
 function startDrive(data, sim) {
-  st.P = profileFrom(data); st.dest = data.dest; st.sim = sim; st.s = 0; st.idx = null; st.lastKey = ''; st.said = {}; st.off = 0;
+  st.P = profileFrom(data); st.dest = data.dest; st.sim = sim; st.s = 0; st.idx = null; st.lastKey = ''; st.said = {}; st.off = 0; st.adv = null; st.follow = true;
   st.cfg = { target: +$('tempo').value, tol: +$('tol').value };
   store.set('schwung-prefs', { tempo: st.cfg.target, tol: st.cfg.tol, ziel: $('ziel').value });
   $('setup').classList.add('hide'); $('drive').classList.remove('hide');
-  $('simbar').classList.toggle('hide', !sim); $('bFast').classList.toggle('hide', !sim);
-  wake();
-  say(sim ? 'Testfahrt startet.' : 'Los geht\'s. Ich sage dir rechtzeitig Bescheid.');
+  $('bFast').classList.toggle('hide', !sim);
+  $('sVl').textContent = sim ? 'Tempo · Test' : 'Tempo';
+  $('chip').textContent = (data.name || 'Ziel') + ' · ' + data.km + ' km' + (sim ? ' · Testfahrt' : '');
+  wake(); initMap();
+  say(sim ? 'Testfahrt startet. Ich fahre so, wie ich es dir sage.' : 'Los geht\'s. Ich sage dir rechtzeitig Bescheid.');
   if (sim) {
     st.v = st.cfg.target / 3.6; let t0 = performance.now();
-    st.timer = setInterval(() => { const t = performance.now(); st.s += st.v * (t - t0) / 1000 * st.simX; t0 = t; tick(); }, 500);
+    st.timer = setInterval(() => { const t = performance.now(); let dt = (t - t0) / 1000 * st.simX; t0 = t;
+      while (dt > 0) { const d = Math.min(0.5, dt); simStep(d); dt -= d; } tick(); }, 250);
   } else {
-    st.watch = navigator.geolocation.watchPosition(onPos, e => show({ mode:'OFF', title:'Kein GPS', text:'Standort freigeben und draußen sein. ' + e.message }), { enableHighAccuracy:true, maximumAge:1000, timeout:20000 });
+    st.watch = navigator.geolocation.watchPosition(onPos, e => show({ mode:'OFF', title:'Kein GPS', text:'Standort freigeben und draußen sein.', why: e.message }), { enableHighAccuracy:true, maximumAge:1000, timeout:20000 });
   }
   requestAnimationFrame(draw);
 }
@@ -236,28 +279,32 @@ function onPos(p) {
     if (dt > 0.3) st.v = Engine.dist([st.last.lat, st.last.lon], [c.latitude, c.longitude]) / dt;
   } else if (c.speed != null) st.v = c.speed;
   st.last = { lat: c.latitude, lon: c.longitude, t: p.timestamp };
-  if (L.off > 250) { if (++st.off >= 3) { show({ mode:'OFF', title:'Abseits', text:'Du bist nicht auf der geladenen Route. Tippe „Neu berechnen“.' }); $('bRe').classList.remove('hide'); if (st.off === 3) say('Du hast die Route verlassen.'); } return; }
+  if (L.off > 250) { if (++st.off >= 3) { show({ mode:'OFF', title:'Abseits', text:'Du bist nicht auf der geladenen Route.', why:'Tippe „Neu berechnen“, dann rechne ich ab hier neu.' }); $('bRe').classList.remove('hide'); if (st.off === 3) say('Du hast die Route verlassen.'); } return; }
   st.off = 0; $('bRe').classList.add('hide');
   st.idx = L.idx; st.s = L.s; tick();
 }
 function tick() {
   if (!st.P) return;
-  const a = Engine.advise(st.P, st.s, st.v, st.cfg);
+  const a = Engine.advise(st.P, st.s, st.v, st.cfg); st.adv = a;
   show(a);
   $('sV').textContent = Math.round(st.v * 3.6) + ' km/h';
   $('sG').textContent = (a.gNow >= 0 ? '+' : '−') + Math.abs(a.gNow * 100).toFixed(1).replace('.', ',') + ' %';
-  if (a.next) { $('sNl').textContent = a.next.what; $('sN').textContent = a.next.d >= 1000 ? (a.next.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(a.next.d / 50) * 50 + ' m'; }
-  else { $('sNl').textContent = 'Als Nächstes'; $('sN').textContent = 'flach'; }
+  if (a.next) { $('sNl').textContent = a.next.what + ' in'; $('sN').textContent = a.next.d >= 1000 ? (a.next.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(a.next.d / 50) * 50 + ' m'; }
+  else { $('sNl').textContent = 'Als Nächstes'; $('sN').textContent = 'eben'; }
   if (a.key !== st.lastKey) {
     const now = Date.now(), slot = a.key + '@' + Math.round(st.s / 800);
     if (a.say && !(st.said[slot] && now - st.said[slot] < 120000)) { say(a.say); st.said[slot] = now; }
     st.lastKey = a.key;
   }
+  updateMap(a);
   if (a.mode === 'ZIEL' && st.sim) clearInterval(st.timer);
 }
 function show(a) {
   $('cmd').className = a.mode;
-  $('cTitle').textContent = a.title; $('cText').textContent = a.text;
+  $('cTitle').textContent = a.title; $('cText').textContent = a.text; $('cWhy').textContent = a.why ? 'Warum: ' + a.why : '';
+  $('pFill').style.height = (PEDAL[a.mode] ?? 30) + '%';
+  $('pedal').classList.toggle('brake', a.mode === 'BREMSEN');
+  $('pedal').firstElementChild.textContent = a.mode === 'BREMSEN' ? 'Bremse' : 'Gas';
 }
 function stop() {
   clearInterval(st.timer); if (st.watch != null) navigator.geolocation.clearWatch(st.watch);
@@ -267,34 +314,81 @@ function stop() {
   const s = store.get('schwung-route'); if (s) { $('last').classList.remove('hide'); $('last').textContent = 'Letzte Route nochmal: ' + s.name; }
 }
 
-// ---------- Höhenprofil zeichnen ----------
+// ---------- Karte ----------
+let map = null, carM = null, evM = null;
+const CLS = g => g > 0.02 ? '#ff8c2a' : g < -0.02 ? '#2fd3a8' : '#6ea8ff';
+function initMap() {
+  if (!window.L) { $('mapw').classList.add('hide'); return; }
+  if (map) { map.remove(); map = null; }
+  const P = st.P;
+  map = L.map('map', { zoomControl: false, attributionControl: true });
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap, © CARTO', subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+  const all = P.lat.map((la, i) => [la, P.lon[i]]);
+  L.polyline(all, { color: '#000', weight: 10, opacity: .45 }).addTo(map);
+  let cur = null, seg = [];
+  for (let i = 0; i < P.lat.length - 1; i++) {
+    const c = CLS(Engine.gradeOver(P, P.s[i], 150));
+    if (c !== cur && seg.length) { L.polyline(seg, { color: cur, weight: 6, opacity: .95 }).addTo(map); seg = [seg[seg.length - 1]]; }
+    cur = c; seg.push(all[i]);
+  }
+  seg.push(all[all.length - 1]); L.polyline(seg, { color: cur, weight: 6, opacity: .95 }).addTo(map);
+  L.circleMarker(all[all.length - 1], { radius: 8, color: '#fff', weight: 3, fillColor: '#d23c3c', fillOpacity: 1 }).addTo(map).bindTooltip('Ziel', { className: 'ev' });
+  carM = L.marker(all[0], { icon: L.divIcon({ className: '', html: '<div class="carI" id="carI"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#ffd34d" stroke="#0d1117" stroke-width="2"/><path d="M15 3.5 L21.5 24 L15 19.5 L8.5 24 Z" fill="#0d1117"/></svg></div>', iconSize: [34, 34], iconAnchor: [17, 17] }), zIndexOffset: 1000 }).addTo(map);
+  map.fitBounds(L.latLngBounds(all), { padding: [30, 30] });
+  setTimeout(() => { if (map && st.follow) map.setView(all[0], 14); }, 1800);
+  new ResizeObserver(() => map && map.invalidateSize()).observe($('mapw'));
+  map.on('dragstart', () => { st.follow = false; $('bView').textContent = 'Folgen'; });
+}
+function updateMap(a) {
+  if (!map) return;
+  const P = st.P, i = Math.min(P.lat.length - 1, Math.round(st.s / P.step)), j = Math.min(P.lat.length - 1, i + 4);
+  const pos = [P.lat[i], P.lon[i]]; carM.setLatLng(pos);
+  const brg = Math.atan2((P.lon[j] - P.lon[i]) * Math.cos(P.lat[i] * Math.PI / 180), P.lat[j] - P.lat[i]) * 180 / Math.PI;
+  const el = document.getElementById('carI'); if (el && j > i) el.style.transform = 'rotate(' + brg + 'deg)';
+  if (st.follow) map.setView(pos, map.getZoom() < 12 ? 14 : map.getZoom(), { animate: false });
+  if (evM) { map.removeLayer(evM); evM = null; }
+  if (a.next) {
+    const k = Math.min(P.lat.length - 1, Math.round((st.s + a.next.d) / P.step));
+    evM = L.circleMarker([P.lat[k], P.lon[k]], { radius: 7, color: '#fff', weight: 2, fillColor: a.next.what === 'Steigung' || a.next.what === 'Kuppe' ? '#ff8c2a' : '#2fd3a8', fillOpacity: 1 })
+      .addTo(map).bindTooltip(a.next.what, { permanent: true, direction: 'right', className: 'ev', offset: [8, 0] });
+  }
+}
+$('bView').addEventListener('click', () => {
+  if (!map) return;
+  if (st.follow) { st.follow = false; map.fitBounds(L.latLngBounds(st.P.lat.map((la, i) => [la, st.P.lon[i]])), { padding: [30, 30] }); $('bView').textContent = 'Folgen'; }
+  else { st.follow = true; map.setView([st.P.lat[Math.round(st.s / st.P.step)], st.P.lon[Math.round(st.s / st.P.step)]], 14); $('bView').textContent = 'Übersicht'; }
+});
+
+// ---------- Höhenprofil (Seitenansicht) ----------
 const cv = $('cv');
 function draw() {
   if (!st.P) return;
   const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
   if (cv.width !== Math.round(r.width * dpr) || cv.height !== Math.round(r.height * dpr)) { cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); }
   const W = r.width, H = r.height, g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const P = st.P, back = 600, ahead = Math.min(6000, P.length - st.s + 1), a = Math.max(0, st.s - back), b = Math.min(P.length, st.s + ahead);
+  const P = st.P, back = 500, ahead = Math.min(5000, P.length - st.s + 1), a = Math.max(0, st.s - back), b = Math.min(P.length, st.s + ahead);
   if (b - a < 200) { requestAnimationFrame(draw); return; }
   let lo = Infinity, hi = -Infinity;
   for (let x = a; x <= b; x += P.step) { const e = Engine.elevAt(P, x); lo = Math.min(lo, e); hi = Math.max(hi, e); }
-  const span = Math.max(60, hi - lo), mid = (hi + lo) / 2; lo = mid - span * 0.6; hi = mid + span * 0.6;
-  const pad = 26, X = x => (x - a) / (b - a) * W, Y = e => pad + (1 - (e - lo) / (hi - lo)) * (H - pad * 2);
+  const span = Math.max(50, hi - lo), mid = (hi + lo) / 2; lo = mid - span * 0.62; hi = mid + span * 0.62;
+  const top = 18, bot = 18, X = x => (x - a) / (b - a) * W, Y = e => top + (1 - (e - lo) / (hi - lo)) * (H - top - bot);
+  const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#132033'); sky.addColorStop(1, '#0d1117'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (let x = a; x < b; x += P.step) {
-    const e1 = Engine.elevAt(P, x), e2 = Engine.elevAt(P, x + P.step), gr = (e2 - e1) / P.step;
-    g.fillStyle = gr > 0.02 ? '#b5651d' : gr < -0.02 ? '#1e7f6e' : '#2b3646';
+    const e1 = Engine.elevAt(P, x), e2 = Engine.elevAt(P, x + P.step);
+    g.fillStyle = CLS((e2 - e1) / P.step) + '55';
     g.beginPath(); g.moveTo(X(x), H); g.lineTo(X(x), Y(e1)); g.lineTo(X(x + P.step) + 0.6, Y(e2)); g.lineTo(X(x + P.step) + 0.6, H); g.fill();
   }
-  g.strokeStyle = '#eef2f7'; g.lineWidth = 2.5; g.beginPath();
-  for (let x = a; x <= b; x += P.step) { const px = X(x), py = Y(Engine.elevAt(P, x)); x === a ? g.moveTo(px, py) : g.lineTo(px, py); }
-  g.stroke();
-  g.fillStyle = '#93a1b5'; g.font = '13px Barlow, sans-serif'; g.textAlign = 'center';
-  for (let k = 1; k * 1000 < ahead; k++) { const px = X(st.s + k * 1000); if (px < W - 20) { g.fillRect(px, H - 8, 1, 8); g.fillText(k + ' km', px, H - 12); } }
-  const cx = X(st.s), cy = Y(Engine.elevAt(P, st.s));
-  g.strokeStyle = 'rgba(255,211,77,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke();
-  g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(cx, cy, 8, 0, 7); g.fill();
-  g.textAlign = 'left'; g.fillStyle = '#93a1b5';
-  g.fillText(Math.round(Engine.elevAt(P, st.s)) + ' m ü. NN', 10, 18);
+  g.lineWidth = 4; g.lineCap = 'round';
+  for (let x = a; x < b; x += P.step) { const e1 = Engine.elevAt(P, x), e2 = Engine.elevAt(P, x + P.step); g.strokeStyle = CLS((e2 - e1) / P.step); g.beginPath(); g.moveTo(X(x), Y(e1)); g.lineTo(X(x + P.step), Y(e2)); g.stroke(); }
+  g.fillStyle = '#93a1b5'; g.font = '12px Barlow, sans-serif'; g.textAlign = 'center';
+  for (let k = 1; k * 1000 < ahead; k++) { const px = X(st.s + k * 1000); if (px < W - 18) { g.fillRect(px, H - 6, 1, 6); g.fillText(k + ' km', px, H - 8); } }
+  // Auto, geneigt wie die Straße
+  const cx = X(st.s), cy = Y(Engine.elevAt(P, st.s)), ang = Math.atan2(Y(Engine.elevAt(P, st.s + 60)) - Y(Engine.elevAt(P, st.s - 60)), X(st.s + 60) - X(st.s - 60));
+  g.save(); g.translate(cx, cy); g.rotate(ang);
+  g.fillStyle = '#ffd34d'; g.beginPath(); g.roundRect(-16, -13, 32, 9, 3); g.fill(); g.beginPath(); g.roundRect(-9, -20, 16, 8, 3); g.fill();
+  g.fillStyle = '#0d1117'; g.beginPath(); g.arc(-9, -3, 3.5, 0, 7); g.arc(9, -3, 3.5, 0, 7); g.fill();
+  g.restore();
+  g.textAlign = 'left'; g.fillStyle = '#93a1b5'; g.fillText(Math.round(Engine.elevAt(P, st.s)) + ' m ü. NN · Seitenansicht nächste 5 km', 8, 14);
   requestAnimationFrame(draw);
 }
 
@@ -319,11 +413,11 @@ $('sim').addEventListener('click', () => { say(' '); prepare(true); });
 $('last').addEventListener('click', () => { const s = store.get('schwung-route'); if (s) { say(' '); startDrive(s, false); } });
 $('bStop').addEventListener('click', stop);
 $('bTon').addEventListener('click', () => { st.ton = !st.ton; $('bTon').textContent = 'Ton: ' + (st.ton ? 'an' : 'aus'); if (!st.ton) speechSynthesis.cancel(); });
-$('bFast').addEventListener('click', () => { st.simX = st.simX === 1 ? 4 : st.simX === 4 ? 10 : 1; $('bFast').textContent = 'Schneller ×' + st.simX; });
+$('bFast').addEventListener('click', () => { st.simX = st.simX === 1 ? 4 : st.simX === 4 ? 10 : 1; $('bFast').textContent = 'Tempo ×' + st.simX; });
 $('bRe').addEventListener('click', async () => {
   if (!st.last || !st.dest) return;
   show({ mode:'OFF', title:'Rechne …', text:'Neue Route ab deinem Standort.' });
-  try { const d = await buildRoute([st.last.lat, st.last.lon], st.dest, store.get('schwung-route')?.name || 'Ziel'); st.P = profileFrom(d); st.idx = null; st.off = 0; $('bRe').classList.add('hide'); }
+  try { const d = await buildRoute([st.last.lat, st.last.lon], st.dest, store.get('schwung-route')?.name || 'Ziel'); st.P = profileFrom(d); st.idx = null; initMap(); st.off = 0; $('bRe').classList.add('hide'); }
   catch (e) { show({ mode:'OFF', title:'Fehler', text: e.message }); }
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

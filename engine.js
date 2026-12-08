@@ -123,49 +123,57 @@
     const UP = 0.022, DOWN = -0.022, FLAT = 0.006;
     const gNow = gradeOver(P, s, 250);
     const look = Math.max(500, vv * 25);
-    const res = { gNow, mode: 'KONSTANT', title: 'Gleichmäßig', text: 'Tempo halten, Pedal ruhig.', say: null, key: 'flat', next: null };
+    const res = { gNow, mode: 'KONSTANT', title: 'Gleichmäßig', text: 'Tempo halten, Pedal ruhig.', why: 'Hier ist es eben. Gleichmäßiges Tempo ohne Gasstöße spart am meisten.', say: null, key: 'flat', next: null };
 
     const firstAhead = (test, from, to, win) => {
       for (let x = s + from; x <= Math.min(P.length - win, s + to); x += P.step) if (test(gradeOver(P, x, win))) return x - s;
       return null;
     };
 
-    if (s >= P.length - 100) return { ...res, mode: 'ZIEL', title: 'Ziel erreicht', text: 'Route zu Ende.', key: 'end', say: 'Route zu Ende.' };
+    // Länge und Höhenunterschied eines Abschnitts ab x, solange test(grade) gilt
+    const extent = (x, test) => {
+      let y = x;
+      while (y < P.length - 200 && test(gradeOver(P, y, 200))) y += P.step;
+      const len = y - x, hm = Math.round(elevAt(P, y) - elevAt(P, x));
+      return { len, hm, txt: len >= 1000 ? (len / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(len / 50) * 50 + ' m' };
+    };
+
+    if (s >= P.length - 100) return { ...res, mode: 'ZIEL', title: 'Ziel erreicht', text: 'Route zu Ende.', key: 'end', why: 'Du bist angekommen.', say: 'Route zu Ende.' };
 
     if (gNow >= UP * 0.7) {
       // Am Berg: Kuppe suchen
       const dCrest = firstAhead(g => g < FLAT, 0, look * 1.6, 300);
       const pct = Math.round(gNow * 100);
       if (dCrest != null && dCrest <= Math.max(200, vv * 9)) {
-        return { ...res, mode: 'ROLLEN', title: 'Gas weg', text: `Kuppe in ${roundM(dCrest).replace(' Metern', ' m').replace(' Kilometern', ' km')} – vom Gas, Gang drin lassen.`, say: 'Kuppe kommt. Gas weg, Gang drin lassen.', key: 'crest', next: { what: 'Kuppe', d: dCrest } };
+        return { ...res, mode: 'ROLLEN', title: 'Gas weg', text: `Kuppe in ${roundM(dCrest).replace(' Metern', ' m').replace(' Kilometern', ' km')} – vom Gas, Gang drin lassen.`, say: 'Kuppe kommt. Gas weg, Gang drin lassen.', key: 'crest', why: 'Oben wird es gleich flach oder geht runter. Dein Schwung trägt dich über die Kuppe – Gas jetzt wäre verschenkter Sprit.', next: { what: 'Kuppe', d: dCrest } };
       }
-      return { ...res, mode: 'HALTEN', title: 'Pedal halten', text: `Steigung ${pct} % – Gaspedal ruhig halten, Tempo darf bis ${Math.round(cfg.target - (cfg.tol ?? 10))} km/h fallen. Nicht runterschalten.`, say: `Steigung, ${pct} Prozent. Pedal ruhig halten, Tempo darf etwas fallen.`, key: 'climb', next: dCrest != null ? { what: 'Kuppe', d: dCrest } : null };
+      return { ...res, mode: 'HALTEN', title: 'Pedal halten', text: `Steigung ${pct} % – Gaspedal ruhig halten, Tempo darf bis ${Math.round(cfg.target - (cfg.tol ?? 10))} km/h fallen. Nicht runterschalten.`, say: `Steigung, ${pct} Prozent. Pedal ruhig halten, Tempo darf etwas fallen.`, key: 'climb', why: (() => { const x = extent(s, g => g > FLAT); return `Noch ${x.txt} bergauf (+${x.hm} m). Am Berg das Tempo mit viel Gas zu halten kostet am meisten Sprit. Lieber etwas Tempo verlieren – bergab holst du es gratis zurück.`; })(), next: dCrest != null ? { what: 'Kuppe', d: dCrest } : null };
     }
 
     if (gNow <= DOWN * 0.7) {
       const dEnd = firstAhead(g => g > -FLAT, 0, look, 250);
       if (v > target + tol + 3) {
-        return { ...res, mode: 'BREMSEN', title: 'Zu schnell', text: 'Gefälle – Tempo über Wunsch. Sanft mit Motorbremse oder Bremse abfangen.', say: 'Zu schnell. Sanft abbremsen.', key: 'toofast', next: dEnd != null ? { what: 'Ende Gefälle', d: dEnd } : null };
+        return { ...res, mode: 'BREMSEN', title: 'Zu schnell', text: 'Gefälle – Tempo über Wunsch. Sanft mit Motorbremse oder Bremse abfangen.', say: 'Zu schnell. Sanft abbremsen.', key: 'toofast', why: 'Bergab bist du über deinem Wunschtempo. Sicherheit geht vor – kurz abfangen.', next: dEnd != null ? { what: 'Ende Gefälle', d: dEnd } : null };
       }
       if (dEnd != null && dEnd <= Math.max(150, vv * 5)) {
-        return { ...res, mode: 'GAS', title: 'Wieder Gas', text: 'Gefälle endet – Schwung mitnehmen, sanft wieder Gas.', say: 'Gefälle endet. Sanft wieder Gas.', key: 'descent-end', next: { what: 'Ende Gefälle', d: dEnd } };
+        return { ...res, mode: 'GAS', title: 'Wieder Gas', text: 'Gefälle endet – Schwung mitnehmen, sanft wieder Gas.', say: 'Gefälle endet. Sanft wieder Gas.', key: 'descent-end', why: 'Unten nimmst du den Schwung mit in die Ebene. Erst jetzt wieder sanft Gas, dann reicht wenig.', next: { what: 'Ende Gefälle', d: dEnd } };
       }
-      return { ...res, mode: 'ROLLEN', title: 'Rollen lassen', text: `Gefälle ${Math.round(-gNow * 100)} % – vom Gas, Gang drin lassen. So verbraucht der Motor nichts.`, say: 'Gefälle. Rollen lassen, Gang drin.', key: 'descent', next: dEnd != null ? { what: 'Ende Gefälle', d: dEnd } : null };
+      return { ...res, mode: 'ROLLEN', title: 'Rollen lassen', text: `Gefälle ${Math.round(-gNow * 100)} % – vom Gas, Gang drin lassen. So verbraucht der Motor nichts.`, say: 'Gefälle. Rollen lassen, Gang drin.', key: 'descent', why: (() => { const x = extent(s, g => g < -FLAT); return `Noch ${x.txt} bergab (${x.hm} m). Gang drin, Fuß weg = Schubabschaltung: der Motor spritzt keinen Tropfen ein und die Schwerkraft schiebt dich.`; })(), next: dEnd != null ? { what: 'Ende Gefälle', d: dEnd } : null };
     }
 
     // Flach: nach vorne schauen
     const dClimb = firstAhead(g => g >= UP, 0, look, 500);
     const dDesc = firstAhead(g => g <= DOWN, 0, look, 400);
     if (dDesc != null && (dClimb == null || dDesc < dClimb) && dDesc <= Math.max(250, vv * 10)) {
-      return { ...res, mode: 'ROLLEN', title: 'Früh vom Gas', text: `Gefälle in ${roundM(dDesc).replace(' Metern', ' m').replace(' Kilometern', ' km')} – schon jetzt vom Gas, der Berg schiebt gleich.`, say: `In ${roundM(dDesc)} geht es bergab. Schon jetzt vom Gas.`, key: 'pre-descent', next: { what: 'Gefälle', d: dDesc } };
+      return { ...res, mode: 'ROLLEN', title: 'Früh vom Gas', text: `Gefälle in ${roundM(dDesc).replace(' Metern', ' m').replace(' Kilometern', ' km')} – schon jetzt vom Gas, der Berg schiebt gleich.`, say: `In ${roundM(dDesc)} geht es bergab. Schon jetzt vom Gas.`, key: 'pre-descent', why: (() => { const x = extent(s + dDesc, g => g < -FLAT); return `Gleich geht es ${x.txt} bergab (${x.hm} m). Was du jetzt noch an Gas gibst, macht der Berg gleich sowieso gratis.`; })(), next: { what: 'Gefälle', d: dDesc } };
     }
     if (dClimb != null && dClimb <= Math.max(300, vv * 15)) {
       const cg = Math.round(gradeOver(P, s + dClimb, 600) * 100);
       const may = v < target + tol - 1;
-      return { ...res, mode: 'GAS', title: may ? 'Schwung holen' : 'Tempo halten', text: `Steigung (${cg} %) in ${roundM(dClimb).replace(' Metern', ' m').replace(' Kilometern', ' km')} – ${may ? `sanft auf bis zu ${Math.round(cfg.target + (cfg.tol ?? 10))} km/h beschleunigen.` : 'Schwung reicht, Tempo halten.'}`, say: may ? `In ${roundM(dClimb)} kommt eine Steigung. Jetzt sanft Schwung holen.` : `In ${roundM(dClimb)} kommt eine Steigung. Tempo halten.`, key: 'pre-climb', next: { what: 'Steigung', d: dClimb } };
+      return { ...res, mode: 'GAS', title: may ? 'Schwung holen' : 'Tempo halten', text: `Steigung (${cg} %) in ${roundM(dClimb).replace(' Metern', ' m').replace(' Kilometern', ' km')} – ${may ? `sanft auf bis zu ${Math.round(cfg.target + (cfg.tol ?? 10))} km/h beschleunigen.` : 'Schwung reicht, Tempo halten.'}`, say: may ? `In ${roundM(dClimb)} kommt eine Steigung. Jetzt sanft Schwung holen.` : `In ${roundM(dClimb)} kommt eine Steigung. Tempo halten.`, key: 'pre-climb', why: (() => { const x = extent(s + dClimb, g => g > FLAT); return `Vor dir geht es ${x.txt} bergauf (+${x.hm} m). Schwung, den du jetzt in der Ebene holst, kostet wenig – am Berg müsstest du dafür viel mehr Gas geben.`; })(), next: { what: 'Steigung', d: dClimb } };
     }
     if (v > 5 && v < target - tol) {
-      return { ...res, mode: 'GAS', title: 'Sanft beschleunigen', text: `Flach – zügig, aber gleichmäßig auf ${cfg.target} km/h.`, key: 'slow', next: (dClimb ?? dDesc) != null ? { what: dClimb != null ? 'Steigung' : 'Gefälle', d: dClimb ?? dDesc } : null };
+      return { ...res, mode: 'GAS', title: 'Sanft beschleunigen', text: `Flach – zügig, aber gleichmäßig auf ${cfg.target} km/h.`, key: 'slow', why: 'Du bist unter deinem Wunschtempo. Gleichmäßig beschleunigen, ohne Vollgas.', next: (dClimb ?? dDesc) != null ? { what: dClimb != null ? 'Steigung' : 'Gefälle', d: dClimb ?? dDesc } : null };
     }
     const nx = [[dClimb, 'Steigung'], [dDesc, 'Gefälle']].filter(a => a[0] != null).sort((a, b) => a[0] - b[0])[0];
     return { ...res, next: nx ? { what: nx[1], d: nx[0] } : null };
